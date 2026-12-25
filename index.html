@@ -1,1 +1,77 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>冬日来信</title><p>冬日来信</p></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,nosnippet,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f6f1e6">
+<title>圣诞快乐 · 冬日来信</title>
+<style>
+*{box-sizing:border-box}html{background:#f6f1e6;color:#214d3e}body{font:18px/1.75 "PingFang SC","Microsoft YaHei",sans-serif;min-height:100vh;min-height:100svh;margin:0;display:grid;place-items:center;padding:18px}
+main{text-align:center;background:#fffdf6;box-shadow:0 15px 60px #77583520;outline:1px solid #d4b988;outline-offset:-12px;padding:52px 27px;max-width:470px;width:100%}svg{width:60px}h1{font:600 1.5em/1.5 'Songti SC',SimSun,serif;letter-spacing:.08em;margin:.65em auto}p{margin:1em auto;font-size:17px;color:#536254}a,button{box-sizing:border-box;display:inline-block;font:inherit;border-radius:7px;border:1px solid #214d3e;color:#214d3e;padding:9px 19px;cursor:pointer;background:transparent;text-decoration:none;margin:6px}
+#save{background:#214d3e;color:white}progress{display:block;width:75%;height:6px;accent-color:#955e22;margin:18px auto}
+[hidden]{display:none!important}
+</style></head>
+<body>
+<main><svg viewBox="0 0 60 60" aria-hidden="true"><path fill="#ab7a37" d="M30 1L33 23 46 13 37 27 59 30 37 33 46 47 33 37 30 59 27 37 14 47 23 33 1 30 23 27 14 13 27 23Z"/></svg>
+<h1 id="caption">冬日来信</h1>
+<p id="status" role="status">正在打开礼物，请稍候…</p>
+<progress id="bar" max="100"></progress>
+<a id="view" hidden>打开阅读</a><a id="save" hidden>保存到本机</a>
+<button id="retry" hidden onclick="location.reload()">重新打开</button>
+<noscript>请用支持 JavaScript 的手机浏览器打开收到的完整链接。</noscript>
+</main>
+<script>
+async function getParcel(tag,onProgress){
+ if(!/^[0-6][a-f0-9]{32}$/.test(tag))throw new Error('incomplete');
+ if(!(window.crypto&&window.crypto.subtle&&window.TextDecoder))throw new Error('browser');
+ const raw=Uint8Array.from(tag.slice(1).match(/../g),s=>parseInt(s,16));
+ const key=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['decrypt']);
+ const load=()=>new Promise((resolve,reject)=>{
+  const req=new XMLHttpRequest();
+  req.open('GET','./p'+tag[0]+'.bin',true);
+  req.responseType='arraybuffer';req.timeout=125000;
+  req.onprogress=e=>{if(onProgress&&e.lengthComputable)onProgress(Math.round(100*e.loaded/e.total))};
+  req.onload=()=>req.status===200?resolve(req.response):reject(new Error('network'));
+  req.onerror=req.ontimeout=()=>reject(new Error('network'));
+  req.send();
+ });
+ let answer;
+ try{answer=await load()}catch(e){await new Promise(res=>setTimeout(res,650));answer=await load()}
+ const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:answer.slice(0,12)},key,answer.slice(12));
+ const start=new DataView(clear).getUint16(0);
+ const file=new TextDecoder().decode(clear.slice(2,start+2));
+ const bytes=clear.slice(start+2);
+ if(tag[0]==='0')return {file,html:new TextDecoder().decode(bytes)};
+ const type=file.endsWith('pdf')?'application/pdf':'application/zip';
+ return {file,type,link:URL.createObjectURL(new Blob([bytes],{type}))};
+}
+
+window.addEventListener('hashchange',()=>location.reload());
+(async()=>{
+ const lookup=id=>document.getElementById(id);
+ const tag=location.hash.slice(1).split(/[?&]/)[0];
+ const st=lookup('status'),bar=lookup('bar');
+ if(!/^[0-6][a-f0-9]{32}$/.test(tag)){bar.hidden=true;st.textContent='请从消息中打开完整的礼物链接，记得保留网址中 # 和后面的内容。';return}
+ if(tag[0]!=='0'){lookup('caption').textContent='纸上的礼物';st.textContent='正在准备文件，请稍候…'}
+ try{
+  const result=await getParcel(tag,p=>{bar.value=p;st.textContent=(tag[0]==='0'?'正在打开礼物':'正在准备文件')+' · '+p+'%'});
+  if(result.html){
+    document.open();document.write(result.html);document.close();
+    return;
+  }
+  bar.hidden=true;
+  const title=result.file.replace(/\.(zip|pdf)$/,'');
+  lookup('caption').textContent=title;document.title=title;
+  const save=lookup('save'),view=lookup('view');
+  save.href=result.link;save.download=result.file;save.hidden=false;
+  if(result.type==='application/pdf'){view.href=result.link;view.hidden=false}
+  st.textContent='文件已备好。如果微信无法保存，请从右上角菜单选择在浏览器中打开。';
+ }catch(e){
+  bar.hidden=true;lookup('retry').hidden=false;
+  st.textContent=e.message==='browser'?'当前浏览器无法打开这封信，请从右上角菜单选择在浏览器中打开。':e.name==='OperationError'?'链接不完整或有误，请重新复制收到的完整网址。':'礼物暂时没有加载成功。请检查网络后重试，或从右上角菜单选择在浏览器中打开。';
+ }
+})();
+</script></body></html>
+
